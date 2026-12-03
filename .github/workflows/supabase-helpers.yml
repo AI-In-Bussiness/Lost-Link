@@ -17,6 +17,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - run: npm run db:install
       - name: Exercise helper spawning and credential-output boundaries
         run: node --test tests/local-supabase.test.mjs
       - name: Launch the installed pinned Supabase executable

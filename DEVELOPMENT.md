@@ -18,8 +18,9 @@ Use Node 24 (`.nvmrc`), npm 11 and Docker. Run from this repository root:
 
 ```sh
 npm ci
+npm run db:install
 npm run db:start
-npx supabase migration up --local
+npm run db:migrate
 npm run env:local
 npm run env:photos
 npm run db:test
@@ -36,13 +37,8 @@ Docker Desktop must be running with Linux containers enabled. The local helpers
 launch the pinned Supabase native executable directly, including from paths with
 spaces; no manual shell or path edits are needed.
 
-If npm reports that the Supabase install script was blocked, run:
-
-```cmd
-npm install-scripts approve supabase
-npm rebuild supabase
-npx supabase --version
-```
+Run `npm run db:install` to install the checksum-verified binary, then
+`npm run db:version` to verify it. Windows uses its built-in `tar.exe`.
 
 Then follow the local development commands above. Stop at the first failing
 command. If `.env.local` already exists, preserve it and skip `env:local`;

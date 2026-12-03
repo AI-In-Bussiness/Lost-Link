@@ -8,8 +8,9 @@ Use Node 24, npm 11 and Docker. Start from the reviewed code commit and preserve
 
 ```sh
 npm ci
+npm run db:install
 npm run db:start
-npx supabase migration up --local
+npm run db:migrate
 npm run env:local
 npm run env:photos
 npm run model:download

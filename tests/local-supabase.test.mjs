@@ -10,10 +10,10 @@ test('local Supabase helpers launch native executables without a shell', async t
  const root = mkdtempSync(join(tmpdir(), 'lostlink space & cli-'));
  try {
   mkdirSync(join(root, 'scripts'));
-  mkdirSync(join(root, 'node_modules', 'supabase', 'bin'), { recursive: true });
+  mkdirSync(join(root, '.supabase-cli', '2.75.0'), { recursive: true });
   for (const name of ['start-database.mjs', 'local-supabase.mjs', 'supabase-binary.mjs'])
    copyFileSync(new URL('../scripts/' + name, import.meta.url), join(root, 'scripts', name));
-  const binary = join(root, 'node_modules', 'supabase', 'bin', process.platform === 'win32' ? 'supabase.exe' : 'supabase');
+  const binary = join(root, '.supabase-cli', '2.75.0', process.platform === 'win32' ? 'supabase.exe' : 'supabase');
   // Node stands in for the CLI: "start" and "status" are fixture programs.
   copyFileSync(process.execPath, binary);
   const run = script => spawnSync(process.execPath, [join(root, 'scripts', script)], { cwd: root, encoding: 'utf8' });
@@ -58,7 +58,7 @@ console.log(JSON.stringify({ API_URL:'http://127.0.0.1:54321', ANON_KEY:'fixture
    const result = run('check-status.mjs');
    assert.notEqual(result.status, 0);
    assert.match(result.stderr, /Local Supabase CLI is not installed/);
-   assert.match(result.stderr, /npm rebuild supabase/);
+   assert.match(result.stderr, /npm run db:install/);
   });
  } finally {
   rmSync(root, { recursive: true, force: true });

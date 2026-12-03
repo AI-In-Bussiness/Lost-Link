@@ -13,9 +13,11 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
+    "db:install": "node --use-env-proxy scripts/install-supabase-cli.mjs",
+    "db:version": "node scripts/run-supabase-cli.mjs --version",
     "db:start": "node scripts/start-database.mjs",
-    "db:stop": "supabase stop",
-    "db:reset": "supabase db reset",
+    "db:stop": "node scripts/run-supabase-cli.mjs stop",
+    "db:reset": "node scripts/run-supabase-cli.mjs db reset",
     "db:test": "node scripts/test-database.mjs",
     "demo:accounts": "node scripts/provision-demo.mjs",
     "env:local": "node scripts/configure-local.mjs",
@@ -45,7 +47,8 @@
     "test:search:relevance": "node scripts/test-search-relevance.mjs",
     "admin:bootstrap": "node scripts/bootstrap-owners.mjs",
     "test:admin": "node scripts/test-admin.mjs",
-    "test:password-reset": "node scripts/test-password-reset.mjs"
+    "test:password-reset": "node scripts/test-password-reset.mjs",
+    "db:migrate": "node scripts/run-supabase-cli.mjs migration up --local"
   },
   "dependencies": {
     "@huggingface/transformers": "4.3.1",
@@ -66,13 +69,11 @@
     "@types/react-dom": "19.3.0",
     "eslint": "9.39.5",
     "eslint-config-next": "16.4.6",
-    "supabase": "2.75.0",
     "tailwindcss": "4.3.3",
     "tsx": "4.23.15",
     "typescript": "6.0.3"
   },
   "overrides": {
-    "tar": "7.5.22",
     "picomatch": "npm:@ryotsu/picomatch@4.0.7-a"
   }
 }
