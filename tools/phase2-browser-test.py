@@ -30,9 +30,12 @@ class InterfaceTest(unittest.TestCase):
         chromium = os.environ.get('CHROMIUM_PATH')
         if not chromium and Path('/usr/bin/chromium').exists():
             chromium = '/usr/bin/chromium'
-        cls.browser = cls.runtime.chromium.launch(
-            **({'executable_path': chromium} if chromium else {}),
-            headless=True, args=['--no-sandbox'])
+        if os.environ.get('LOSTLINK_TEST_BROWSER') == 'webkit':
+            cls.browser = cls.runtime.webkit.launch(headless=True)
+        else:
+            cls.browser = cls.runtime.chromium.launch(
+                **({'executable_path': chromium} if chromium else {}),
+                headless=True, args=['--no-sandbox'])
 
     @classmethod
     def tearDownClass(cls):
@@ -735,6 +738,62 @@ class InterfaceTest(unittest.TestCase):
                 self.assertLessEqual(max(result['width'], result['height']), 2000)
                 expected_ratio = 3 / 4 if result['type'] == 'image/jpeg' else 4 / 3
                 self.assertAlmostEqual(result['width'] / result['height'], expected_ratio, places=2)
+
+    def test_foreground_intake_on_phones(self):
+        fixture = Path(__file__).parent / 'intake-review/container.png'
+        for width in [320, 375, 390, 430]:
+            with self.subTest(width=width), self.browser.new_context(
+                viewport={'width': width, 'height': 844}, is_mobile=True,
+                device_scale_factor=2, has_touch=True,
+            ) as context:
+                p = context.new_page()
+                p.on('pageerror', lambda err: self.errors.append(str(err)))
+                p.goto(BASE + '/intake-review')
+                title = p.get_by_label('Item title', exact=True)
+                title.fill('Discarded draft')
+                title.fill('')
+                p.get_by_label('Choose or take an item photo').set_input_files(fixture)
+                expect(title).to_have_value('Gray bottle')
+                expect(p.locator('#category')).to_have_value('bottle')
+                expect(p.locator('#color')).to_have_value('gray')
+                expect(p.locator('#publicDescription')).to_have_value('A gray bottle shown in the photo.')
+                found = p.get_by_label('Date found')
+                for value in ['', '2026-01-01']:
+                    found.fill(value)
+                    expect(found).to_have_value(value)
+                    bounds = found.evaluate("""node => {
+                      const card = node.closest('.card');
+                      const box = card.getBoundingClientRect(), style = getComputedStyle(card);
+                      const input = node.getBoundingClientRect();
+                      return [input.left, input.right, box.left + card.clientLeft + parseFloat(style.paddingLeft),
+                        box.left + card.clientLeft + card.clientWidth - parseFloat(style.paddingRight),
+                        document.documentElement.scrollWidth, innerWidth];
+                    }""")
+                    self.assertGreaterEqual(bounds[0] + 1, bounds[2], bounds)
+                    self.assertLessEqual(bounds[1], bounds[3] + 1, bounds)
+                    self.assertLessEqual(bounds[4], bounds[5], bounds)
+                p.locator('#foundLocation').fill('Fixture lobby')
+                p.locator('#verificationNotes').fill('Synthetic hidden mark')
+                p.locator('#storageLocation').fill('Synthetic cupboard')
+                p.get_by_role('button', name='Preview public listing').click()
+                preview = p.locator('#public-preview')
+                expect(preview).to_contain_text('Gray bottle')
+                expect(preview).not_to_contain_text('Synthetic hidden mark')
+                expect(preview).not_to_contain_text('Synthetic cupboard')
+                p.get_by_role('button', name='Back to editing').click()
+                p.locator('#detections').select_option('background')
+                p.get_by_role('button', name='Suggest item details').click()
+                expect(p.locator('#intake-photo-status')).to_contain_text('could not be identified')
+                for field in ['title', 'category', 'color', 'publicDescription']:
+                    expect(p.locator('#' + field)).to_have_value('')
+                title.fill('Staff title')
+                p.locator('#detections').select_option('both')
+                p.get_by_role('button', name='Suggest item details').click()
+                expect(p.locator('#color')).to_have_value('gray')
+                expect(title).to_have_value('Staff title')
+                p.get_by_role('button', name='Remove photo').click()
+                expect(title).to_have_value('Staff title')
+                expect(p.locator('#category')).to_have_value('')
 
     def test_live_intake_ignores_stale_suggestions_and_reconciles_a_lost_upload_response(self):
         p = self.page

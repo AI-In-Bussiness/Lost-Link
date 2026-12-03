@@ -47,3 +47,79 @@ test("unsupported, low-confidence and padding-only detections allow manual intak
   const data = new Uint8Array(width * height * 3);
   assert.equal(draftFromDetections(predictions, { data, width, height }), null);
 });
+
+function scene(width: number, height: number) {
+  const predictions = new Float32Array(OUTPUT_LENGTH);
+  const data = new Uint8Array(width * height * 3).fill(128);
+  function box(id: number, confidence: number, cx: number, cy: number, w: number, h: number) {
+    const x = Math.floor(cx / 8);
+    const y = Math.floor(cy / 8);
+    const offset = (y * (INPUT_SIZE / 8) + x) * 85;
+    predictions.set([cx / 8 - x, cy / 8 - y, Math.log(w / 8), Math.log(h / 8), 1], offset);
+    predictions[offset + 5 + id] = confidence;
+  }
+  return { box, data, predictions, draft: () => draftFromDetections(predictions, { data, width, height }) };
+}
+
+test("a larger foreground container beats a higher-confidence cup in a portrait photo", () => {
+  const s = scene(240, 400);
+  s.box(41, 0.98, 58, 100, 104, 130);
+  s.box(39, 0.62, 135, 222, 148, 267);
+  for (let y = 35; y < 165; y++) {
+    for (let x = 6; x < 110; x++) s.data.set([238, 142, 43], (y * 240 + x) * 3);
+  }
+  assert.deepEqual(s.draft(), {
+    title: "Gray bottle", publicDescription: "A gray bottle shown in the photo.",
+    category: "bottle", color: "gray",
+  });
+});
+
+test("a small background glass alone leaves the draft blank in a landscape photo", () => {
+  const s = scene(400, 240);
+  s.box(41, 0.99, 46, 36, 85, 72);
+  assert.equal(s.draft(), null);
+});
+
+test("abstain when an unsupported object is the foreground subject", () => {
+  const s = scene(240, 400);
+  s.box(41, 0.96, 58, 100, 104, 130);
+  s.box(16, 0.82, 132, 221, 145, 260);
+  assert.equal(s.draft(), null);
+});
+
+test("two similarly prominent items abstain even when both have the same label", () => {
+  for (const other of [39, 41]) {
+    const s = scene(320, 240);
+    s.box(39, 0.80, 90, 125, 105, 180);
+    s.box(other, 0.83, 226, 125, 105, 180);
+    assert.equal(s.draft(), null);
+  }
+});
+
+test("overlapping anchors for the same bottle are one subject, conflicting labels are ambiguous", () => {
+  for (const other of [39, 41]) {
+    const s = scene(240, 320);
+    s.box(39, 0.79, 120, 155, 88, 210);
+    s.box(other, 0.78, 128, 159, 87, 211);
+    assert.equal(s.draft()?.title ?? null, other === 39 ? "Gray bottle" : null);
+  }
+});
+
+test("a clear subject without a dominant color still has a title without a guessed color", () => {
+  const s = scene(240, 240);
+  s.box(39, 0.9, 120, 120, 100, 180);
+  for (let y = 0; y < 120; y++) {
+    s.data.fill(0, (y * 240) * 3, ((y + 1) * 240) * 3);
+  }
+  assert.deepEqual(s.draft(), {
+    title: "Bottle", publicDescription: "A bottle shown in the photo.", category: "bottle", color: "unknown",
+  });
+});
+
+test("a foreground box with two near-tied class probabilities abstains", () => {
+  const s = scene(240, 240);
+  s.box(39, 0.80, 120, 120, 100, 180);
+  const row = (15 * (INPUT_SIZE / 8) + 15) * 85;
+  s.predictions[row + 5 + 41] = 0.78;
+  assert.equal(s.draft(), null);
+});

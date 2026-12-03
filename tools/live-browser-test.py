@@ -193,6 +193,7 @@ class PersistedWorkflow(unittest.TestCase):
         expect(staff.locator('#intake-photo-status')).to_contain_text('You can enter the item details yourself.')
         for label, value in [('Item title', 'Photo-first acceptance item'), ('Public description', 'A fictional blue item recorded by staff.'), ('Color', 'blue'), ('Broad found location', 'Library'), ('Date found', '2026-01-01'), ('Identifying notes (required)', 'Synthetic private mark.'), ('Staff storage location', 'Synthetic cabinet')]:
             staff.get_by_label(label, exact=True).fill(value)
+        staff.get_by_label('Category', exact=True).select_option('other')
         staff.get_by_role('button', name='Preview public listing').click()
         staff.get_by_role('button', name='Save listing with photo').click()
         staff.get_by_text('Private preview · not published', exact=True).wait_for()
@@ -211,6 +212,7 @@ class PersistedWorkflow(unittest.TestCase):
         self.review(staff, 'intake')
         for label, value in [('Item title','Blue acceptance backpack'),('Public description','A blue backpack with a white outside pocket.'),('Color','blue'),('Broad found location','Library'),('Date found','2026-01-01'),('Identifying notes (required)','Synthetic private green dinosaur inside.'),('Staff storage location','Synthetic staff cabinet')]:
             staff.get_by_label(label, exact=True).fill(value)
+        staff.get_by_label('Category', exact=True).select_option('bag')
         staff.get_by_role('button', name='Preview public listing').click()
         self.assertNotIn('dinosaur', staff.locator('#public-preview').inner_text())
         staff.get_by_role('button', name='Save listing and add photo').click()
@@ -389,6 +391,7 @@ class PersistedWorkflow(unittest.TestCase):
         staff.goto(self.origin + self.school + '/staff/items/new')
         for label, value in [('Item title','Rejection acceptance case'),('Public description','A blue case for another fictional workflow.'),('Color','blue'),('Broad found location','Library'),('Date found','2026-01-01'),('Identifying notes (required)','Synthetic hidden mark.'),('Staff storage location','Synthetic staff cabinet')]:
             staff.get_by_label(label, exact=True).fill(value)
+        staff.get_by_label('Category', exact=True).select_option('other')
         staff.get_by_role('button', name='Preview public listing').click()
         staff.get_by_role('button', name='Save listing and add photo').click()
         staff.get_by_role('heading', name='Verification details', exact=True).wait_for()
