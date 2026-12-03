@@ -10,8 +10,9 @@ From the existing repository checkout, with Node24 and Docker:
 
 ```sh
 npm ci
+npm run db:install
 npm run db:start
-npx supabase migration up --local
+npm run db:migrate
 npm run env:local
 npm run env:photos
 npm run dev

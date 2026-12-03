@@ -12,3 +12,6 @@ test-results/
 
 # Pinned public model assets are installed by npm run model:download.
 models/
+
+# Checksum-verified local development CLI.
+.supabase-cli/
