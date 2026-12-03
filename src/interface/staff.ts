@@ -244,7 +244,7 @@ async function intake(ctx: ViewContext): Promise<View> {
     <form id="intake-form" class="stack" novalidate><div data-errors></div><div id="intake-fields" class="stack">${ctx.api.photos ? intakePhotoHtml : ""}<div class="two-column"><section class="card stack"><p class="eyebrow">Visible to students</p><h2>Public listing</h2>
     <div class="field"><label for="title">Item title</label><input id="title" name="title" required minlength="3" maxlength="100" placeholder="For example, Purple pencil case"></div>
     <div class="field"><label for="publicDescription">Public description</label><textarea id="publicDescription" name="publicDescription" required minlength="10" maxlength="1000" rows="4" aria-describedby="public-hint"></textarea><p id="public-hint" class="muted">Describe the outside. Keep hidden marks and contents for verification.</p></div>
-    <div class="two-column"><div class="field"><label for="category">Category</label><select id="category" name="category" required>${categories
+    <div class="two-column"><div class="field"><label for="category">Category</label><select id="category" name="category" required>${ctx.api.live ? '<option value="">Choose a category</option>' : ""}${categories
       .filter((c) => !ctx.api.live || c !== "accessory")
       .map((c) => `<option value="${c}">${e(label(c))}</option>`)
       .join(

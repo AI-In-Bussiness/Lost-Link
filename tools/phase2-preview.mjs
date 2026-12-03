@@ -9,6 +9,8 @@ if (process.env.NODE_ENV === "production")
   throw new Error("The Phase 2 mock preview must not run in production.");
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const mime = {
+  ".mjs": "text/javascript; charset=utf-8",
+  ".png": "image/png",
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".svg": "image/svg+xml",
@@ -44,6 +46,16 @@ const app = createServer(async (req, res) => {
       )
     )
       file = resolve(root, "public", "." + path);
+    else if (path === "/intake-review" || path === "/intake-review/")
+      file = resolve(root, "tools/intake-review/index.html");
+    else if (
+      ["/intake-review/review.mjs", "/intake-review/container.png"].includes(
+        path,
+      )
+    )
+      file = resolve(root, "tools", "." + path);
+    else if (path === "/src/lib/photos/item-draft.ts")
+      file = resolve(root, "." + path);
     else if (path === "/icon.svg") file = resolve(root, "src/app/icon.svg");
     else if (path === "/mock-assets/item-placeholder.svg")
       file = resolve(root, "public/mock-assets/item-placeholder.svg");
@@ -67,7 +79,10 @@ const app = createServer(async (req, res) => {
       return;
     }
     const ext = "." + file.split(".").pop();
-    const raw = await readFile(file, ext === ".ttf" ? undefined : "utf8");
+    const raw = await readFile(
+      file,
+      ext === ".ttf" || ext === ".png" ? undefined : "utf8",
+    );
     const body =
       ext === ".ts" ? stripTypeScriptTypes(raw, { mode: "strip" }) : raw;
     res.writeHead(200, {

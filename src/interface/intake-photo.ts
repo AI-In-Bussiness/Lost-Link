@@ -47,8 +47,13 @@ export function bindIntakePhoto(
     { suggestion: string; previous: string }
   >();
   const edited = new Set<(typeof fields)[number]>();
+  const observed = new Map(fields.map((field) => [field, field.value]));
   for (const field of fields) {
-    const rememberEdit = () => edited.add(field);
+    const rememberEdit = () => {
+      if (observed.get(field) === field.value) return;
+      observed.set(field, field.value);
+      edited.add(field);
+    };
     field.addEventListener("input", rememberEdit);
     field.addEventListener("change", rememberEdit);
   }
@@ -80,15 +85,21 @@ export function bindIntakePhoto(
     preparing = false;
     cancelSuggestion();
     releasePhoto();
-    for (const [field, { suggestion, previous }] of applied) {
-      if (!edited.has(field) && field.value === suggestion)
-        field.value = previous;
-    }
-    applied.clear();
+    clearSuggestions();
     remove.hidden = true;
     identify.disabled = true;
     status.textContent = "";
     invalidatePreview();
+  }
+
+  function clearSuggestions() {
+    for (const [field, { suggestion, previous }] of applied) {
+      if (!edited.has(field) && field.value === suggestion) {
+        field.value = previous;
+        observed.set(field, previous);
+      }
+    }
+    applied.clear();
   }
 
   async function selectPhoto(event: Event) {
@@ -98,6 +109,7 @@ export function bindIntakePhoto(
     const other = source === input ? camera : input;
     other.value = "";
     if (!selected) return;
+    allowEmptySuggestions();
     const version = preparationVersion;
     const active = () => version === preparationVersion && form.isConnected;
     preparing = true;
@@ -143,6 +155,14 @@ export function bindIntakePhoto(
     input.focus();
   });
 
+  // A new photo or explicit retry may fill fields already empty at that point.
+  // Edits while preparing the photo or waiting for a suggestion still win.
+  function allowEmptySuggestions() {
+    for (const field of fields) {
+      if (!field.value) edited.delete(field);
+    }
+  }
+
   async function suggestDetails() {
     if (!file || identification || form.dataset.busy) return;
     invalidatePreview();
@@ -156,6 +176,7 @@ export function bindIntakePhoto(
       const result = await api.identify(orgSlug, file, request.signal);
       if (!active()) return;
       if (!result.ok) {
+        if (result.error.code === "VALIDATION_ERROR") clearSuggestions();
         status.textContent =
           result.error.message + " You can enter the item details yourself.";
         return;
@@ -163,7 +184,10 @@ export function bindIntakePhoto(
       suggestionFields.forEach((name: keyof ItemSuggestion, index) => {
         const field = fields[index];
         if (edited.has(field) || field.value !== before[index]) return;
-        const suggestion = result.data[name];
+        const suggestion =
+          name === "color" && result.data.color === "unknown"
+            ? ""
+            : result.data[name];
         const last = applied.get(field);
         applied.set(field, {
           suggestion,
@@ -171,6 +195,7 @@ export function bindIntakePhoto(
             last?.suggestion === field.value ? last.previous : field.value,
         });
         field.value = suggestion;
+        observed.set(field, suggestion);
       });
       status.textContent =
         "Suggestions are ready. Review and edit the item details before saving.";
@@ -187,7 +212,10 @@ export function bindIntakePhoto(
     }
   }
 
-  identify.addEventListener("click", () => void suggestDetails());
+  identify.addEventListener("click", () => {
+    allowEmptySuggestions();
+    void suggestDetails();
+  });
 
   const observer = new MutationObserver(() => {
     if (form.isConnected) return;

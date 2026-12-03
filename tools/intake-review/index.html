@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Local staff intake review</title>
+  <link rel="stylesheet" href="/src/interface/styles.css">
+</head>
+<body>
+  <aside class="container card stack" aria-label="Fixture controls">
+    <h2>Local staff intake review</h2>
+    <p>Download the synthetic bottle and glass, then choose it in the staff form. Switch detector output and select Suggest item details to retry. Saving is disabled.</p>
+    <a download="container.png" href="/intake-review/container.png">Download synthetic photo</a>
+    <label>Detector output
+      <select id="detections">
+        <option value="both">Both containers</option>
+        <option value="background">Background glass only</option>
+      </select>
+    </label>
+  </aside>
+  <main class="container main-content"></main>
+  <script type="module" src="/intake-review/review.mjs"></script>
+</body>
+</html>

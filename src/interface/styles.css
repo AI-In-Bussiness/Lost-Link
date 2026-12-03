@@ -491,6 +491,16 @@ textarea {
   color: var(--ink);
   min-width: 0;
 }
+/* A native date editor can give its implicit grid track an intrinsic minimum on iOS. */
+#intake-form .field {
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
+}
+#foundDate {
+  max-inline-size: 100%;
+  -webkit-appearance: none;
+  appearance: none;
+}
 textarea {
   resize: vertical;
   min-height: 130px;

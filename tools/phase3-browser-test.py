@@ -44,7 +44,9 @@ class WorkflowChecks(unittest.TestCase):
         path = urlparse(request.url).path.split("/api/v1")[-1]
         body = request.post_data_json if request.method == "POST" else None
         status = 200
-        if path in ["/organizations/maple-school", "/organizations/cedar-school"]:
+        if path == "/organizations":
+            data = [{"id": "maple-school", "slug": "maple-school", "name": "Maple School"}]
+        elif path in ["/organizations/maple-school", "/organizations/cedar-school"]:
             slug = path.split("/")[-1]
             data = {"id": slug, "slug": slug, "name": slug.replace("-", " ").title()}
         elif path.endswith("/staff/items") and body:
@@ -164,6 +166,7 @@ class WorkflowChecks(unittest.TestCase):
         self.mount_fixture("/o/maple-school/staff/items/new", staff=True)
         for name, value in [("Item title", "Purple pencil case"), ("Public description", "A purple fabric case with a zip."), ("Color", "purple"), ("Broad found location", "Library"), ("Date found", "2026-01-01"), ("Identifying notes (required)", "Fictional hidden green star"), ("Staff storage location", "Staff cabinet")]:
             self.page.get_by_label(name, exact=True).fill(value)
+        self.page.get_by_label("Category", exact=True).select_option("other")
         self.page.get_by_role("button", name="Preview public listing").click()
         self.assertNotIn("hidden green star", self.page.locator("#public-preview").inner_text())
         self.page.get_by_role("button", name="Save listing and add photo").click()

@@ -4,7 +4,13 @@ import type { z } from "zod";
 export const INPUT_SIZE = 416;
 export const OUTPUT_LENGTH = 3549 * 85;
 const MIN_SCORE = 0.35;
+// Fractions of the visible photo (letterbox padding is excluded).
+const MIN_COVERAGE = 0.055;
+const MIN_PERIPHERAL_COVERAGE = 0.20;
+const COMPETING_RANK_RATIO = 0.80;
 const STRIDES = [8, 16, 32];
+// People and common support surfaces often frame the photographed item.
+const sceneContext = new Set([0, 13, 56, 57, 59, 60]); // person, bench, chair, couch, bed, dining table
 const CLASS_COUNT = 80;
 const ROW_LENGTH = 5 + CLASS_COUNT;
 
@@ -96,9 +102,16 @@ function dominantColor({ data, width }: PhotoPixels, box: Box) {
     ? first[0] : "unknown";
 }
 
-function topDetection(predictions: Float32Array, { width, height }: PhotoPixels) {
-  let bestScore = MIN_SCORE;
-  let detection: { kind: ItemKind; box: Box } | undefined;
+function intersectionOverUnion(a: Box, b: Box) {
+  const width = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left));
+  const height = Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+  const intersection = width * height;
+  const area = (box: Box) => (box.right - box.left) * (box.bottom - box.top);
+  return intersection / (area(a) + area(b) - intersection);
+}
+
+function foregroundDetection(predictions: Float32Array, { width, height }: PhotoPixels) {
+  const candidates: { kind: ItemKind | undefined; classId: number; box: Box; rank: number }[] = [];
   let offset = 0;
   // The release emits raw center offsets, log dimensions, and class probabilities.
   for (const stride of STRIDES) {
@@ -106,14 +119,23 @@ function topDetection(predictions: Float32Array, { width, height }: PhotoPixels)
     for (let y = 0; y < side; y++) {
       for (let x = 0; x < side; x++, offset += ROW_LENGTH) {
         const objectness = predictions[offset + 4];
-        if (objectness < bestScore) continue;
+        if (objectness < MIN_SCORE) continue;
         let classId = 0;
+        let classProbability = predictions[offset + 5];
+        let nextProbability = 0;
         for (let id = 1; id < CLASS_COUNT; id++) {
-          if (predictions[offset + 5 + id] > predictions[offset + 5 + classId]) classId = id;
+          const probability = predictions[offset + 5 + id];
+          if (probability > classProbability) {
+            nextProbability = classProbability;
+            classProbability = probability;
+            classId = id;
+          } else {
+            nextProbability = Math.max(nextProbability, probability);
+          }
         }
-        const kind = inventoryKinds.get(classId);
-        const score = objectness * predictions[offset + 5 + classId];
-        if (!kind || !Number.isFinite(score) || score < bestScore || score > 1) continue;
+        if (sceneContext.has(classId)) continue;
+        const score = objectness * classProbability;
+        if (!Number.isFinite(score) || score < MIN_SCORE || score > 1) continue;
 
         const centerX = (predictions[offset] + x) * stride;
         const centerY = (predictions[offset + 1] + y) * stride;
@@ -128,16 +150,35 @@ function topDetection(predictions: Float32Array, { width, height }: PhotoPixels)
           bottom: Math.min(height, Math.ceil(centerY + halfHeight)),
         };
         if (box.right - box.left < 8 || box.bottom - box.top < 8) continue;
-        bestScore = score;
-        detection = { kind, box };
+        const coverage = (box.right - box.left) * (box.bottom - box.top) / (width * height);
+        // Distance from the photo center along the less centered axis, in [0, 1].
+        const eccentricity = Math.max(
+          Math.abs((box.left + box.right) / width - 1),
+          Math.abs((box.top + box.bottom) / height - 1),
+        );
+        if (coverage < MIN_COVERAGE || (eccentricity > 0.55 && coverage < MIN_PERIPHERAL_COVERAGE)) continue;
+        const rank = score * Math.sqrt(coverage) * (1 - eccentricity / 2);
+        // Keep uncertain or unsupported subjects in the competition so they
+        // can veto a background item without supplying a public label.
+        const labelUncertain = nextProbability * objectness >= MIN_SCORE && nextProbability >= 0.9 * classProbability;
+        const kind = labelUncertain ? undefined : inventoryKinds.get(classId);
+        candidates.push({ kind, classId, box, rank });
       }
     }
   }
-  return detection;
+  candidates.sort((a, b) => b.rank - a.rank);
+  const best = candidates[0];
+  if (!best?.kind) return null;
+  // Repeated anchors for the same object are expected. A distinct object or
+  // conflicting label with similar support makes the subject ambiguous.
+  const ambiguous = candidates.slice(1).some(candidate =>
+    candidate.rank >= best.rank * COMPETING_RANK_RATIO &&
+    (candidate.classId !== best.classId || intersectionOverUnion(candidate.box, best.box) < 0.5));
+  return ambiguous ? null : { kind: best.kind, box: best.box };
 }
 
 export function draftFromDetections(predictions: Float32Array, photo: PhotoPixels) {
-  const detection = topDetection(predictions, photo);
+  const detection = foregroundDetection(predictions, photo);
   if (!detection) return null;
   const color = dominantColor(photo, detection.box);
   const name = color === "unknown" ? detection.kind.name : `${color} ${detection.kind.name}`;
